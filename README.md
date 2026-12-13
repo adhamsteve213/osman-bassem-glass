@@ -1,11 +1,11 @@
 # Bassem Glass
 
-Bassem Glass is a bilingual (Arabic/English) full-stack storefront and administration platform for an Egyptian glass and mirror shop. The application uses React, Vite, Express, TypeScript, SQLite, and Prisma ORM. Prices and order totals are in EGP; checkout is limited to Cairo and Giza.
+Bassem Glass is a bilingual (Arabic/English) full-stack storefront and administration platform for an Egyptian glass and mirror shop. The application uses React, Vite, Express, TypeScript, Supabase Auth, Supabase Postgres, and Prisma ORM. Prices and order totals are in EGP; checkout is limited to Cairo and Giza.
 
 ## Features
 
 - Product and category browsing, product details, search, dynamic category navigation, and responsive Arabic/English UI.
-- Customer email/password registration, Supabase Google sign-in, profiles, saved addresses, account-synced wishlists, and order tracking.
+- Customer email/password registration and Google sign-in through Supabase Auth, with Express-managed profiles, saved addresses, account-synced wishlists, and order tracking.
 - Product, category, About, Contact, and Social Media CRUD, including device uploads for product photos, About imagery, and social logos.
 - Protected primary super administrator, permission-scoped administrators, backend permission checks, audit events, and administrator grants limited to permissions the creator has.
 - Configurable Cairo/Giza delivery fees, order and stock management, and admin analytics.
@@ -15,8 +15,7 @@ Bassem Glass is a bilingual (Arabic/English) full-stack storefront and administr
 ## Requirements
 
 - Node.js 22 or later and npm.
-- SQLite (the database is a local file; no separate database server is required).
-- A Supabase project with Google enabled as an authentication provider.
+- A Supabase project with Postgres and Auth enabled. Enable Google in Supabase Auth if Google sign-in is required.
 - Paymob API keys, card and wallet integration IDs, and HMAC secret.
 
 ## Local setup
@@ -31,18 +30,19 @@ From the repository root:
    ```
 
 2. Edit `.env` and set at least:
-   - `DATABASE_URL` to the SQLite file, for example `file:../dev.db` (the default path is relative to the server workspace).
+   - `DATABASE_URL` to the Supabase transaction-pooler connection string for the API runtime.
+   - `DIRECT_URL` to a Supabase direct or session-pooler connection string for Prisma migrations.
    - `JWT_SECRET` to a cryptographically random value of at least 32 characters.
-   - `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_USERNAME`, `BOOTSTRAP_ADMIN_PASSWORD` (at least 12 characters), and `BOOTSTRAP_ADMIN_NAME`.
+   - `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD` (at least 12 characters), `BOOTSTRAP_ADMIN_NAME`, and the server-only `SUPABASE_SERVICE_ROLE_KEY`.
    - Supabase project settings and Paymob credentials when enabling those providers.
 
-3. Generate the Prisma client, apply local migrations, seed starter content and create the initial primary administrator:
+3. Generate the Prisma client, apply the checked-in Postgres migration, and seed starter content and the initial primary administrator:
 
    ```powershell
    npm run db:setup
    ```
 
-   `db:setup` runs client generation, `prisma migrate dev`, and the seed script. The seed creates the primary administrator only if one does not already exist. It also adds starter categories, About/Contact content, delivery settings, and temporary demo products; it does not overwrite existing seeded records.
+   `db:setup` runs client generation, `prisma migrate deploy`, and the seed script. The seed creates the primary administrator only if one does not already exist. It also adds starter categories, About/Contact content, delivery settings, and temporary demo products; it does not overwrite existing seeded records.
 
 4. Start the API and Vite development server:
 
@@ -58,11 +58,12 @@ See [.env.example](./.env.example) for the complete variable list and safe place
 
 | Group | Variables | Purpose |
 | --- | --- | --- |
-| Database | `DATABASE_URL` | SQLite database file path (default: `file:../dev.db`). |
+| Database | `DATABASE_URL`, `DIRECT_URL` | Supabase Postgres transaction-pooler URL for runtime and direct/session URL for Prisma migrations. |
+| One-time data import | `SQLITE_MIGRATION_URL` | Optional path to the legacy SQLite file; defaults to `file:../dev.db`. |
 | Application | `JWT_SECRET`, `CLIENT_URL`, `API_URL`, `PORT`, `NODE_ENV`, optional `TRUST_PROXY`, `UPLOAD_DIR` | Session signing, allowed client origin, callback URLs, runtime, reverse-proxy and local upload settings. |
 | Cloudinary media (optional) | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Store uploaded images in Cloudinary instead of local disk. Set all three on the server to enable. |
-| Initial administrator | `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_USERNAME`, `BOOTSTRAP_ADMIN_PASSWORD`, `BOOTSTRAP_ADMIN_NAME` | Used only to create the first protected super administrator; administrators can sign in using email or username. |
-| Supabase Auth | `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` | Supabase project and public key used for Google sign-in and server-side session verification. |
+| Initial administrator | `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD`, `BOOTSTRAP_ADMIN_NAME` | Used only to create the first protected super administrator through Supabase Auth. |
+| Supabase Auth | `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | Project URL/public key for client Auth and token verification; service-role key is server-only and used for administrator provisioning. |
 | Payments | `PAYMOB_SECRET_KEY`, `PAYMOB_PUBLIC_KEY`, `PAYMOB_CARD_INTEGRATION_ID`, `PAYMOB_WALLET_INTEGRATION_ID`, `PAYMOB_HMAC_SECRET`, `PAYMOB_API_BASE_URL`, `PAYMOB_UNIFIED_CHECKOUT_URL`, `PAYMOB_WEBHOOK_URL`, `PAYMOB_RETURN_URL` | Card and wallet API checkout and callback settings. |
 
 Keep the API keys and HMAC secret in the server environment. The configured card integration is `5765726`; the wallet integration is `6101732`.
@@ -71,9 +72,9 @@ Keep the API keys and HMAC secret in the server environment. The configured card
 
 ### Supabase Google sign-in
 
-The storefront starts Google OAuth through Supabase Auth and exchanges the verified Supabase session for the application's own secure session cookie. The API validates the access token with Supabase before linking or creating a local customer account; only a verified Google identity is accepted.
+Email/password registration, email/password login, and Google OAuth all use Supabase Auth. The storefront exchanges a verified Supabase session for the application's own secure session cookie. Express validates the access token with Supabase and links or creates the application profile by verified email.
 
-In the Supabase dashboard, enable Google under **Authentication → Sign In / Providers** and configure the Google OAuth client ID and secret there. Add `https://xbtwodlqpmyhjenqmtlk.supabase.co/auth/v1/callback` to the authorized redirect URIs in Google Cloud. In Supabase's URL configuration, allow `http://localhost:5173/auth/callback` for local development and the equivalent public HTTPS URL for production. The project URL and publishable key are configured in `.env.example`; do not use a Supabase `service_role` or secret key in this application.
+In the Supabase dashboard, enable Google under **Authentication → Sign In / Providers** and configure the Google OAuth client ID and secret there. Add `https://xbtwodlqpmyhjenqmtlk.supabase.co/auth/v1/callback` to the authorized redirect URIs in Google Cloud. In Supabase's URL configuration, allow `http://localhost:5173/auth/callback` for local development and the equivalent public HTTPS URL for production. The project URL and publishable key are configured in `.env.example`. The `SUPABASE_SERVICE_ROLE_KEY` is used only by the server to provision administrators and must never be exposed to the client or committed.
 
 ### Paymob
 
@@ -88,19 +89,24 @@ Admin forms for product photos, About story images, and custom social logos uplo
 | Command | Description |
 | --- | --- |
 | `npm run db:generate` | Generate the Prisma client from `prisma/schema.prisma`. |
-| `npm run db:migrate` | Apply/create migrations for local development (`prisma migrate dev`). |
+| `npm run db:migrate` | Create/apply a Postgres migration for development (`prisma migrate dev`). |
 | `npm run db:deploy` | Apply checked-in migrations without creating migrations (`prisma migrate deploy`). Use for deployment. |
+| `npm run db:migrate-sqlite` | Import records from the configured legacy SQLite file into Supabase Postgres. |
 | `npm run db:seed` | Idempotently seed the primary administrator and initial store content. |
 | `npm run db:setup` | Generate, migrate, and seed a local database. |
 | `npm run build` | Build the Express server and production frontend. |
 | `npm run lint` | Type-check the server and lint the client. |
 | `npm test` | Run server unit tests. |
 
-For production, install dependencies from the lockfile, set production secrets and a persistent writable SQLite file path, run `npm run db:generate`, `npm run db:deploy`, and `npm run build`, then start with `npm start -w server`. The production API serves the built client and API from one origin. Back up the database before applying migrations. SQLite is best suited to a single API instance with persistent local storage; use shared persistent storage and account for SQLite's write concurrency limits before scaling.
+The SQLite migrations are retained separately as the legacy source history. The active Prisma migration path is `prisma/migrations_supabase`; the initial Postgres migration enables row-level security on application tables without adding public policies. The API's database role must be a trusted server role that can bypass RLS (such as Supabase's `postgres` role); never use that connection string in the browser. Keep database connection strings and the Supabase service-role key on the server only.
+
+To move existing data, first back up `dev.db`, configure both Supabase database URLs, run `npm run db:deploy`, then run `npm run db:migrate-sqlite`, and finally run `npm run db:seed`. You can validate the SQLite source without connecting or writing to Supabase with `npm run db:migrate-sqlite -- --dry-run`. The import preserves record IDs and relations and can be safely rerun; it intentionally does not copy local password hashes. Existing customers should register or sign in with Supabase Auth using their existing email (or use Google if already linked). Keep the original SQLite file until the imported record counts and storefront are verified.
+
+For production, install dependencies from the lockfile, set production secrets and Supabase connection strings, run `npm run db:generate`, `npm run db:deploy`, and `npm run build`, then start with `npm start -w server`. The production API serves the built client and API from one origin.
 
 ## API areas
 
-- `/api/auth`: registration, password login/logout, current user, and Supabase session exchange.
+- `/api/auth`: logout, current user, and Supabase session exchange.
 - `/api/categories`, `/api/products`, `/api/content/*`, `/api/storefront/settings`: public storefront data.
 - `/api/customer`: customer profile, addresses, account-synced wishlist, order creation, order history/tracking, and payment initiation.
 - `/api/admin`: protected product/category administration, settings, orders, customers, administrators, and analytics.
@@ -111,9 +117,9 @@ Authentication and administrator permissions are enforced by the API, not only b
 
 ## Production checklist
 
-- Deploy behind HTTPS and set production `CLIENT_URL`, `API_URL`, Supabase redirect allow-list, Paymob webhook, and return URL.
-- Configure a persistent writable SQLite database file, backups, and tested restore procedures.
-- Supply a strong random `JWT_SECRET`, bootstrap administrator secret, Supabase project configuration, and Paymob API/HMAC secrets in the server environment. Configure the Google OAuth client secret in Supabase, not in this app.
+- Deploy the client and Express API behind HTTPS and set production `CLIENT_URL`, `API_URL`, Supabase redirect allow-list, Paymob webhook, and return URL.
+- Configure Supabase Postgres `DATABASE_URL` and `DIRECT_URL`, backups, and tested restore procedures.
+- Supply a strong random `JWT_SECRET`, bootstrap administrator secret, Supabase project configuration and server-only service-role key, and Paymob API/HMAC secrets in the server environment. Configure the Google OAuth client secret in Supabase, not in this app.
 - Configure Cloudinary credentials for managed image uploads, or persist and back up local uploads; restrict upload directory access and monitor disk usage.
 - Configure `TRUST_PROXY=true` only when the service is behind a correctly configured trusted reverse proxy.
 - Test account registration, OAuth, administrator permissions, Cairo/Giza delivery and fees, order inventory, and card and wallet callbacks against Paymob.
@@ -121,4 +127,4 @@ Authentication and administrator permissions are enforced by the API, not only b
 
 ## Verification and integration limits
 
-Run `npm run build`, `npm run lint`, `npm test`, and `npm audit` before release. Unit/build checks do not substitute for testing database migration/seed and provider sandboxes. Google sign-in and Paymob transactions require services configured by the operator.
+Run `npm run build`, `npm run lint`, `npm test`, and `npm audit` before release. Unit/build checks do not substitute for testing the Supabase migration/import and provider sandboxes. Supabase Auth and Paymob transactions require services configured by the operator.

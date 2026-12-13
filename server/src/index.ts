@@ -42,7 +42,7 @@ app.get('/api/health', async (_req, res) => {
     await prisma.$queryRaw`SELECT 1`
     res.json({ status: 'ok', database: 'connected' })
   } catch {
-    console.error('The SQLite health check failed.')
+    console.error('The PostgreSQL health check failed.')
     res.status(503).json({ status: 'degraded', database: 'unavailable' })
   }
 })
@@ -109,7 +109,7 @@ app.use((error: unknown, _req: express.Request, res: express.Response, _next: ex
 })
 
 if (!process.env.DATABASE_URL) {
-  throw new Error('DATABASE_URL is required. Copy .env.example to .env and configure SQLite.')
+  throw new Error('DATABASE_URL is required. Copy .env.example to .env and configure Supabase Postgres.')
 }
 if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
   throw new Error('JWT_SECRET must be configured with a random value of at least 32 characters.')

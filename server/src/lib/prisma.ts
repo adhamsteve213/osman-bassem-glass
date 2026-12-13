@@ -1,13 +1,15 @@
 import './env.js'
-import { PrismaBetterSqlite3 } from '@prisma/adapter-better-sqlite3'
+import { PrismaPg } from '@prisma/adapter-pg'
 import { PrismaClient } from '../generated/prisma/client.js'
 
-function createAdapter(): PrismaBetterSqlite3 {
+function createAdapter(): PrismaPg {
   const connectionString = process.env.DATABASE_URL
-  if (!connectionString) throw new Error('DATABASE_URL is required to connect Prisma to SQLite.')
-  if (!connectionString.startsWith('file:')) throw new Error('DATABASE_URL must use the file: scheme for SQLite.')
+  if (!connectionString) throw new Error('DATABASE_URL is required to connect Prisma to Supabase Postgres.')
+  if (!connectionString.startsWith('postgres://') && !connectionString.startsWith('postgresql://')) {
+    throw new Error('DATABASE_URL must be a PostgreSQL connection string.')
+  }
 
-  return new PrismaBetterSqlite3({ url: connectionString })
+  return new PrismaPg({ connectionString })
 }
 
 export const prisma = new PrismaClient({ adapter: createAdapter() })

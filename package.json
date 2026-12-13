@@ -13,8 +13,9 @@
     "db:generate": "npm run db:generate -w server",
     "db:migrate": "npm run db:migrate -w server",
     "db:deploy": "npm run db:deploy -w server",
+    "db:migrate-sqlite": "npm run db:migrate-sqlite -w server --",
     "db:seed": "npm run db:seed -w server",
-    "db:setup": "npm run db:generate && npm run db:migrate && npm run db:seed",
+    "db:setup": "npm run db:generate && npm run db:deploy && npm run db:seed",
     "test": "npm run test -w server"
   },
   "devDependencies": {

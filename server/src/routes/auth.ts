@@ -1,10 +1,9 @@
 import { Router } from 'express'
-import bcrypt from 'bcryptjs'
 import { z } from 'zod'
 import { clearSession, issueSession, requireUser } from '../lib/auth.js'
 import { HttpError } from '../lib/errors.js'
 import { prisma } from '../lib/prisma.js'
-import { emailSchema, passwordSchema } from '../lib/validation.js'
+import { emailSchema } from '../lib/validation.js'
 
 export const authRouter = Router()
 const supabaseUserSchema = z.object({
@@ -17,52 +16,6 @@ const supabaseUserSchema = z.object({
     providers: z.array(z.string()).optional(),
   }).passthrough().optional(),
   user_metadata: z.record(z.string(), z.unknown()).nullable().optional(),
-})
-
-authRouter.post('/register', async (req, res) => {
-  const input = z.object({
-    name: z.string().trim().min(2).max(160),
-    email: emailSchema,
-    phone: z.string().trim().min(7).max(32).optional(),
-    password: passwordSchema,
-  }).parse(req.body)
-
-  const email = input.email.toLowerCase()
-  const passwordHash = await bcrypt.hash(input.password, 12)
-  const user = await prisma.user.create({
-    data: {
-      name: input.name,
-      email,
-      phone: input.phone,
-      passwordHash,
-    },
-    include: { permissionGrants: { select: { permission: true } } },
-  })
-  issueSession(user, res)
-  res.status(201).json({ user: publicUser(user) })
-})
-
-authRouter.post('/login', async (req, res) => {
-  const input = z.object({
-    identifier: z.string().trim().min(1).max(191).optional(),
-    email: emailSchema.optional(),
-    password: z.string().min(1).max(128),
-  }).parse(req.body)
-  const loginIdentifier = input.identifier || input.email
-  if (!loginIdentifier) throw new HttpError(400, 'Enter your email or username.')
-  const identifier = loginIdentifier.toLowerCase()
-  const user = await prisma.user.findUnique({
-    where: { email: identifier },
-    include: { permissionGrants: { select: { permission: true } } },
-  }) ?? await prisma.user.findUnique({
-    where: { username: identifier },
-    include: { permissionGrants: { select: { permission: true } } },
-  })
-  const matches = user?.passwordHash ? await bcrypt.compare(input.password, user.passwordHash) : false
-  if (!user || !matches) throw new HttpError(401, 'Email or password is incorrect.')
-  if (!user.isActive) throw new HttpError(403, 'This account has been disabled.')
-  issueSession(user, res)
-  res.json({ user: publicUser(user) })
 })
 
 authRouter.post('/logout', (_req, res) => {
@@ -101,7 +54,7 @@ authRouter.post('/supabase', async (req, res) => {
       signal: AbortSignal.timeout(10_000),
     })
   } catch {
-    throw new HttpError(502, 'Supabase could not be reached. Please retry Google sign-in.')
+    throw new HttpError(502, 'Supabase could not be reached. Please retry sign-in.')
   }
   if (response.status === 401 || response.status === 403) {
     throw new HttpError(401, 'The Supabase sign-in session is invalid or expired.')
@@ -117,10 +70,8 @@ authRouter.post('/supabase', async (req, res) => {
   const parsedUser = supabaseUserSchema.safeParse(responseBody)
   if (!parsedUser.success) throw new HttpError(502, 'Supabase returned an invalid sign-in response.')
   const identity = parsedUser.data
-  const isGoogleIdentity = identity.app_metadata?.provider === 'google' ||
-    identity.app_metadata?.providers?.includes('google') === true
-  if (!isGoogleIdentity || !(identity.email_confirmed_at || identity.confirmed_at)) {
-    throw new HttpError(401, 'A verified Google account is required to sign in.')
+  if (!(identity.email_confirmed_at || identity.confirmed_at)) {
+    throw new HttpError(401, 'Confirm your email address before signing in.')
   }
 
   const email = identity.email.toLowerCase()
@@ -137,11 +88,14 @@ authRouter.post('/supabase', async (req, res) => {
     .find((value): value is string => typeof value === 'string' && value.trim().length > 0)
     ?.trim()
     .slice(0, 160)
+  const metadataPhone = typeof metadata.phone === 'string' ? metadata.phone.trim() : ''
+  const phone = metadataPhone.length >= 7 && metadataPhone.length <= 32 ? metadataPhone : undefined
   const user = existing
     ? await prisma.user.update({
         where: { id: existing.id },
         data: {
           supabaseId: identity.id,
+          phone: existing.phone ?? phone,
           emailVerifiedAt: existing.emailVerifiedAt ?? new Date(),
         },
         include: { permissionGrants: { select: { permission: true } } },
@@ -150,6 +104,7 @@ authRouter.post('/supabase', async (req, res) => {
         data: {
           name: displayName || email,
           email,
+          phone,
           supabaseId: identity.id,
           emailVerifiedAt: new Date(),
         },

@@ -17,6 +17,27 @@ type AuthView = 'login' | 'register'
 type AuthDestination = 'orders' | 'wishlist' | null
 interface CartEntry { product: Product; quantity: number }
 
+async function exchangeSupabaseSession(accessToken: string): Promise<User> {
+  const supabase = getSupabaseClient()
+  try {
+    const result = await api<{ user: User }>('/auth/supabase', {
+      method: 'POST',
+      body: JSON.stringify({ accessToken }),
+    })
+    if (supabase) {
+      const { error } = await supabase.auth.signOut({ scope: 'local' })
+      if (error) console.error('Could not clear the temporary Supabase session after sign-in.', error)
+    }
+    return result.user
+  } catch (error) {
+    if (supabase) {
+      const { error: clearError } = await supabase.auth.signOut({ scope: 'local' })
+      if (clearError) console.error('Could not clear the temporary Supabase session after failed sign-in.', clearError)
+    }
+    throw error
+  }
+}
+
 const copy = {
   en: {
     announcement: 'Complimentary delivery on orders over EGP 5,000',
@@ -44,7 +65,7 @@ const copy = {
     login: 'Welcome back',
     register: 'Create an account',
     email: 'Email address',
-    loginIdentifier: 'Email or username',
+    loginIdentifier: 'Email address',
     password: 'Password',
     name: 'Full name',
     phone: 'Phone number',
@@ -52,6 +73,7 @@ const copy = {
     google: 'Continue with Google',
     newCustomer: 'New here?',
     existingCustomer: 'Already have an account?',
+    verifyEmail: 'Check your email to confirm your account before signing in.',
     checkoutTitle: 'Delivery details',
     governorate: 'Governorate',
     cairo: 'Cairo',
@@ -126,7 +148,7 @@ const copy = {
     login: 'مرحباً بعودتك',
     register: 'إنشاء حساب جديد',
     email: 'البريد الإلكتروني',
-    loginIdentifier: 'البريد الإلكتروني أو اسم المستخدم',
+    loginIdentifier: 'البريد الإلكتروني',
     password: 'كلمة المرور',
     name: 'الاسم الكامل',
     phone: 'رقم الهاتف',
@@ -134,6 +156,7 @@ const copy = {
     google: 'المتابعة باستخدام Google',
     newCustomer: 'عميل جديد؟',
     existingCustomer: 'لديك حساب بالفعل؟',
+    verifyEmail: 'تحقق من بريدك الإلكتروني لتأكيد حسابك قبل تسجيل الدخول.',
     checkoutTitle: 'تفاصيل التوصيل',
     governorate: 'المحافظة',
     cairo: 'القاهرة',
@@ -244,17 +267,9 @@ function App() {
           const { data, error } = await supabase.auth.getSession()
           if (error) throw error
           if (data.session) {
-            const result = await api<{ user: User }>('/auth/supabase', {
-              method: 'POST',
-              body: JSON.stringify({ accessToken: data.session.access_token }),
-            })
+            const signedIn = await exchangeSupabaseSession(data.session.access_token)
             if (!active) return
-            setUser(result.user)
-            const { error: clearError } = await supabase.auth.signOut({ scope: 'local' })
-            if (clearError) {
-              console.error('Could not clear the temporary Supabase session after sign-in.', clearError)
-              setToast('Signed in, but the temporary Google session could not be cleared from this browser.')
-            }
+            setUser(signedIn)
             if (callbackUrl.pathname === '/auth/callback') window.history.replaceState({}, '', '/')
             return
           }
@@ -587,6 +602,7 @@ function AuthModal({ view, setView, language, onSuccess }: {
   const t = copy[language]
   const isArabic = language === 'ar'
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const [email, setEmail] = useState('')
   async function startGoogleSignIn() {
@@ -609,14 +625,35 @@ function AuthModal({ view, setView, language, onSuccess }: {
     event.preventDefault()
     setBusy(true)
     setError('')
+    setNotice('')
     const form = new FormData(event.currentTarget)
     try {
+      const supabase = getSupabaseClient()
+      if (!supabase) throw new Error('Supabase authentication is not configured.')
+      const password = String(form.get('password'))
       if (view === 'register') {
-        const result = await api<{ user: User }>('/auth/register', { method: 'POST', body: JSON.stringify({ name: form.get('name'), email: form.get('email'), phone: form.get('phone') || undefined, password: form.get('password') }) })
-        onSuccess(result.user)
+        const { data, error } = await supabase.auth.signUp({
+          email: String(form.get('email')).trim(),
+          password,
+          options: {
+            data: {
+              name: String(form.get('name')).trim(),
+              phone: String(form.get('phone') || '').trim() || undefined,
+            },
+            emailRedirectTo: `${window.location.origin}/auth/callback`,
+          },
+        })
+        if (error) throw error
+        if (data.session) onSuccess(await exchangeSupabaseSession(data.session.access_token))
+        else setNotice(t.verifyEmail)
       } else {
-        const result = await api<{ user: User }>('/auth/login', { method: 'POST', body: JSON.stringify({ identifier: form.get('identifier'), password: form.get('password') }) })
-        onSuccess(result.user)
+        const { data, error } = await supabase.auth.signInWithPassword({
+          email: String(form.get('identifier')).trim(),
+          password,
+        })
+        if (error) throw error
+        if (!data.session) throw new Error(t.verifyEmail)
+        onSuccess(await exchangeSupabaseSession(data.session.access_token))
       }
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not complete sign-in.') } finally { setBusy(false) }
   }
@@ -627,15 +664,16 @@ function AuthModal({ view, setView, language, onSuccess }: {
     <h2 id="auth-title">{view === 'register' ? t.register : t.login}</h2>
     <p className="auth-intro">{isArabic ? 'احفظ منتجاتك المفضلة وتابع طلباتك.' : 'Save your favourites and keep an eye on your orders.'}</p>
     {error && <div className="form-error">{error}</div>}
+    {notice && <div className="form-success">{notice}</div>}
     <form className="auth-form" onSubmit={(event) => void submit(event)}>
       {view === 'register' && <><label>{t.name}<input name="name" required minLength={2} maxLength={160} autoComplete="name" /></label><label>{t.phone}<input name="phone" type="tel" minLength={7} maxLength={32} autoComplete="tel" /></label></>}
       {view === 'register'
         ? <label>{t.email}<input name="email" type="email" required autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} /></label>
-        : <label>{t.loginIdentifier}<input name="identifier" type="text" required autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} /></label>}
+        : <label>{t.loginIdentifier}<input name="identifier" type="email" required autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} /></label>}
       <label>{t.password}<input name="password" type="password" required minLength={view === 'register' ? 12 : 1} maxLength={128} autoComplete={view === 'register' ? 'new-password' : 'current-password'} /></label>
       <button className="button button-dark auth-submit" disabled={busy}>{busy && <LoaderCircle className="spin" size={16} />}{t.continue}<ArrowRight size={16} /></button>
     </form>
-    <div className="auth-divider"><span>{isArabic ? 'أو' : 'OR'}</span></div><button type="button" className="google-button" onClick={() => void startGoogleSignIn()} disabled={busy}>{busy && <LoaderCircle className="spin" size={16} />}<GoogleMark />{t.google}</button><p className="auth-switch">{view === 'login' ? t.newCustomer : t.existingCustomer}<button onClick={() => { setError(''); setView(view === 'login' ? 'register' : 'login') }}>{view === 'login' ? t.register : t.login}</button></p>
+    <div className="auth-divider"><span>{isArabic ? 'أو' : 'OR'}</span></div><button type="button" className="google-button" onClick={() => void startGoogleSignIn()} disabled={busy}>{busy && <LoaderCircle className="spin" size={16} />}<GoogleMark />{t.google}</button><p className="auth-switch">{view === 'login' ? t.newCustomer : t.existingCustomer}<button onClick={() => { setError(''); setNotice(''); setView(view === 'login' ? 'register' : 'login') }}>{view === 'login' ? t.register : t.login}</button></p>
   </section></div>
 }
 

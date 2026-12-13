@@ -1,37 +1,61 @@
 import dotenv from 'dotenv'
 import path from 'node:path'
-import bcrypt from 'bcryptjs'
 import { AdminPermission, UserRole } from '../src/generated/prisma/client.js'
 import type { PrismaClient } from '../src/generated/prisma/client.js'
+import { getSupabaseAdminClient } from '../src/lib/supabase-admin.js'
 
 dotenv.config({ path: path.resolve(process.cwd(), '..', '.env') })
 
 const email = process.env.BOOTSTRAP_ADMIN_EMAIL?.toLowerCase()
-const username = process.env.BOOTSTRAP_ADMIN_USERNAME?.trim().toLowerCase() || email?.split('@')[0]
 const password = process.env.BOOTSTRAP_ADMIN_PASSWORD
 const name = process.env.BOOTSTRAP_ADMIN_NAME || 'Store Owner'
 
+async function createBootstrapIdentity(): Promise<string | null> {
+  if (!email || !password) throw new Error('Bootstrap administrator credentials are not configured.')
+  const { data, error } = await getSupabaseAdminClient().auth.admin.createUser({
+    email,
+    password,
+    email_confirm: true,
+    user_metadata: { name },
+  })
+  if (error?.code === 'email_exists') {
+    console.info('A Supabase Auth account already uses the bootstrap email; it will link when that account signs in.')
+    return null
+  }
+  if (error) throw new Error('Supabase could not create the bootstrap administrator account.')
+  return data.user.id
+}
+
 async function seed(prisma: PrismaClient) {
   if (!process.env.DATABASE_URL) throw new Error('Set DATABASE_URL before seeding.')
-  if (!email || !username || !/^[a-z0-9][a-z0-9._-]{2,29}$/.test(username) || !password || password.length < 12) {
-    throw new Error('Set BOOTSTRAP_ADMIN_EMAIL, a valid BOOTSTRAP_ADMIN_USERNAME, and a BOOTSTRAP_ADMIN_PASSWORD of at least 12 characters.')
+  if (!email || !password || password.length < 12) {
+    throw new Error('Set BOOTSTRAP_ADMIN_EMAIL and a BOOTSTRAP_ADMIN_PASSWORD of at least 12 characters.')
   }
 
-  const primary = await prisma.user.findFirst({ where: { isPrimarySuperAdmin: true } })
+  let primary = await prisma.user.findFirst({ where: { isPrimarySuperAdmin: true } })
   if (!primary) {
-    await prisma.user.create({
+    const supabaseId = await createBootstrapIdentity()
+    primary = await prisma.user.create({
       data: {
         email,
-        username,
         name,
         role: UserRole.SUPER_ADMIN,
-        passwordHash: await bcrypt.hash(password, 12),
-        emailVerifiedAt: new Date(),
+        supabaseId,
+        emailVerifiedAt: supabaseId ? new Date() : null,
         isPrimarySuperAdmin: true,
         permissionGrants: { create: Object.values(AdminPermission).map((permission) => ({ permission })) },
       },
     })
     console.info(`Created primary administrator: ${email}`)
+  } else if (!primary.supabaseId && primary.email.toLowerCase() === email) {
+    const supabaseId = await createBootstrapIdentity()
+    if (supabaseId) {
+      primary = await prisma.user.update({
+        where: { id: primary.id },
+        data: { supabaseId, emailVerifiedAt: new Date() },
+      })
+    }
+    console.info(`Linked the primary administrator profile: ${primary.email}`)
   } else {
     console.info(`Primary administrator already exists: ${primary.email}`)
   }

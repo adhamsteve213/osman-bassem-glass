@@ -1,6 +1,5 @@
 import { AdminPermission, OrderStatus, PaymentStatus, Prisma, UserRole } from '../generated/prisma/client.js'
 import { Router } from 'express'
-import bcrypt from 'bcryptjs'
 import { v2 as cloudinary } from 'cloudinary'
 import multer from 'multer'
 import { randomUUID } from 'node:crypto'
@@ -12,6 +11,7 @@ import { requireAdmin, requireAnyPermission, requirePermission, requireUser } fr
 import { audit } from '../lib/audit.js'
 import { HttpError } from '../lib/errors.js'
 import { prisma } from '../lib/prisma.js'
+import { getSupabaseAdminClient } from '../lib/supabase-admin.js'
 import { passwordSchema } from '../lib/validation.js'
 import { routeParam } from '../lib/validation.js'
 
@@ -198,7 +198,7 @@ adminRouter.get('/admins', requirePermission(AdminPermission.ADMINS_READ), async
     orderBy: { createdAt: 'asc' },
   })
   res.json({
-    admins: users.map(({ passwordHash: _passwordHash, permissionGrants, ...user }) => ({
+    admins: users.map(({ permissionGrants, ...user }) => ({
       ...user,
       permissions: permissionGrants.map(({ permission }) => permission),
     })),
@@ -215,16 +215,35 @@ adminRouter.post('/admins', requirePermission(AdminPermission.ADMINS_CREATE), as
     permissions: z.array(z.nativeEnum(AdminPermission)).max(permissions.length).default([]),
   }).parse(req.body)
   assertCanGrant(req.auth!, input.permissions)
-  const user = await prisma.user.create({
-    data: {
-      name: input.name,
-      email: input.email.toLowerCase(),
-      phone: input.phone,
-      passwordHash: await bcrypt.hash(input.password, 12),
-      role: UserRole.ADMIN,
-      permissionGrants: { create: input.permissions.map((permission) => ({ permission })) },
-    },
+  const supabase = getSupabaseAdminClient()
+  const email = input.email.toLowerCase()
+  const { data: authData, error: authError } = await supabase.auth.admin.createUser({
+    email,
+    password: input.password,
+    email_confirm: true,
+    user_metadata: { name: input.name, phone: input.phone },
   })
+  if (authError) {
+    if (authError.code === 'email_exists') throw new HttpError(409, 'An authentication account already exists for this email.')
+    throw new HttpError(502, 'Supabase could not create the administrator authentication account.')
+  }
+  let user
+  try {
+    user = await prisma.user.create({
+      data: {
+        name: input.name,
+        email,
+        phone: input.phone,
+        supabaseId: authData.user.id,
+        role: UserRole.ADMIN,
+        permissionGrants: { create: input.permissions.map((permission) => ({ permission })) },
+      },
+    })
+  } catch (error) {
+    const { error: cleanupError } = await supabase.auth.admin.deleteUser(authData.user.id)
+    if (cleanupError) console.error('Could not remove the orphaned Supabase Auth user after admin creation failed.', cleanupError)
+    throw error
+  }
   await audit(req, 'admin.create', 'user', user.id, { permissions: input.permissions })
   res.status(201).json({ message: 'Administrator account created.' })
 })

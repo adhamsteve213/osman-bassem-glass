@@ -4,7 +4,7 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
 }
 
 enum UserRole {
@@ -79,8 +79,6 @@ model User {
   email                 String               @unique
   username              String?              @unique
   phone                 String?
-  passwordHash          String?
-  googleId              String?              @unique
   supabaseId            String?              @unique
   role                  UserRole             @default(CUSTOMER)
   isPrimarySuperAdmin   Boolean              @default(false)
