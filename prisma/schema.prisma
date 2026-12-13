@@ -1,0 +1,294 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../server/src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+enum UserRole {
+  CUSTOMER
+  ADMIN
+  SUPER_ADMIN
+}
+
+enum AdminPermission {
+  PRODUCTS_READ
+  PRODUCTS_CREATE
+  PRODUCTS_UPDATE
+  PRODUCTS_DELETE
+  CATEGORIES_READ
+  CATEGORIES_CREATE
+  CATEGORIES_UPDATE
+  CATEGORIES_DELETE
+  ABOUT_READ
+  ABOUT_CREATE
+  ABOUT_UPDATE
+  ABOUT_DELETE
+  CONTACT_READ
+  CONTACT_CREATE
+  CONTACT_UPDATE
+  CONTACT_DELETE
+  SOCIAL_READ
+  SOCIAL_CREATE
+  SOCIAL_UPDATE
+  SOCIAL_DELETE
+  SETTINGS_READ
+  SETTINGS_UPDATE
+  ORDERS_READ
+  ORDERS_UPDATE
+  CUSTOMERS_READ
+  ADMINS_READ
+  ADMINS_CREATE
+  ADMINS_UPDATE
+  ADMINS_DELETE
+  ANALYTICS_READ
+}
+
+enum OrderStatus {
+  PENDING_PAYMENT
+  PROCESSING
+  SHIPPED
+  DELIVERED
+  CANCELLED
+  PAYMENT_FAILED
+}
+
+enum PaymentMethod {
+  CARD
+  VODAFONE_CASH
+  CASH_ON_DELIVERY
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
+
+enum Governorate {
+  CAIRO
+  GIZA
+}
+
+model User {
+  id                    String               @id @default(cuid())
+  name                  String
+  email                 String               @unique
+  username              String?              @unique
+  phone                 String?
+  passwordHash          String?
+  googleId              String?              @unique
+  supabaseId            String?              @unique
+  role                  UserRole             @default(CUSTOMER)
+  isPrimarySuperAdmin   Boolean              @default(false)
+  isActive              Boolean              @default(true)
+  emailVerifiedAt       DateTime?
+  permissionGrants      AdminGrant[]
+  addresses             Address[]
+  orders                Order[]
+  wishlistItems         WishlistItem[]
+  auditEvents           AuditLog[]            @relation("AuditActor")
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  @@index([role, isActive])
+}
+
+model AdminGrant {
+  id         String          @id @default(cuid())
+  userId     String
+  permission AdminPermission
+  user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt  DateTime        @default(now())
+
+  @@unique([userId, permission])
+  @@index([permission])
+}
+
+model Category {
+  id        String    @id @default(cuid())
+  nameEn    String
+  nameAr    String
+  slug      String    @unique
+  sortOrder Int       @default(0)
+  isActive  Boolean   @default(true)
+  products  Product[]
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}
+
+model Product {
+  id            String      @id @default(cuid())
+  nameEn        String
+  nameAr        String
+  descriptionEn String
+  descriptionAr String
+  sku           String?     @unique
+  price         Decimal
+  compareAtPrice Decimal?
+  stock         Int         @default(0)
+  imageUrl      String
+  isActive      Boolean     @default(true)
+  isDemo        Boolean     @default(false)
+  categoryId    String
+  category      Category    @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  orderItems    OrderItem[]
+  wishlistItems WishlistItem[]
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  @@index([categoryId, isActive])
+  @@index([isDemo])
+}
+
+model WishlistItem {
+  id        String   @id @default(cuid())
+  userId    String
+  productId String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, productId])
+  @@index([productId])
+}
+
+model AboutSection {
+  id        String   @id @default(cuid())
+  titleEn   String
+  titleAr   String
+  bodyEn    String
+  bodyAr    String
+  imageUrl  String?
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model ContactInfo {
+  id           String   @id @default(cuid())
+  key          String   @unique
+  email        String
+  phone        String
+  addressEn    String
+  addressAr    String
+  hoursEn      String
+  hoursAr      String
+  mapUrl       String?
+  updatedAt    DateTime @updatedAt
+}
+
+model SocialLink {
+  id        String   @id @default(cuid())
+  label     String
+  url       String
+  icon      String
+  logoUrl   String?
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model StoreSettings {
+  id                String   @id @default("store")
+  deliveryFeeCairo  Decimal  @default(75)
+  deliveryFeeGiza   Decimal  @default(85)
+  freeDeliveryAbove Decimal?
+  currency          String   @default("EGP")
+  updatedAt         DateTime @updatedAt
+}
+
+model Address {
+  id          String     @id @default(cuid())
+  userId      String
+  label       String     @default("Home")
+  governorate Governorate
+  city        String
+  street      String
+  building    String?
+  apartment   String?
+  phone       String
+  isDefault   Boolean    @default(false)
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orders      Order[]
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  @@index([userId, isDefault])
+}
+
+model Order {
+  id                 String        @id @default(cuid())
+  orderNumber        String        @unique
+  userId             String
+  addressId          String?
+  status             OrderStatus   @default(PENDING_PAYMENT)
+  paymentMethod      PaymentMethod
+  subtotal           Decimal
+  deliveryFee        Decimal
+  total              Decimal
+  customerName       String
+  customerEmail      String
+  customerPhone      String
+  governorate        Governorate
+  deliveryAddress    String
+  notes              String?
+  user               User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  address            Address?      @relation(fields: [addressId], references: [id], onDelete: SetNull)
+  items              OrderItem[]
+  payment            Payment?
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+}
+
+model OrderItem {
+  id            String   @id @default(cuid())
+  orderId       String
+  productId     String?
+  productNameEn String
+  productNameAr String
+  unitPrice     Decimal
+  quantity      Int
+  order         Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product       Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+}
+
+model Payment {
+  id             String        @id @default(cuid())
+  orderId        String        @unique
+  method         PaymentMethod
+  status         PaymentStatus @default(PENDING)
+  amount         Decimal
+  providerRef    String?       @unique
+  redirectUrl    String?
+  providerData   Json?
+  paidAt         DateTime?
+  order          Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  action     String
+  entity     String
+  entityId   String?
+  metadata   Json?
+  ipAddress  String?
+  actor      User?    @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+  createdAt  DateTime @default(now())
+
+  @@index([actorId, createdAt])
+  @@index([entity, entityId])
+}

@@ -1,0 +1,42 @@
+:root {
+  font-family: Arial, 'Noto Sans Arabic', sans-serif;
+  color: #252822;
+  background: #f9f8f5;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-optical-sizing: auto;
+  font-weight: 400;
+  --paper: #f9f8f5;
+  --white: #fff;
+  --ink: #252822;
+  --muted: #85877f;
+  --line: #e8e7e1;
+  --green: #435b4c;
+  --green-dark: #334a3d;
+  --sand: #e8e0d2;
+  --serif: 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Georgia, serif;
+  --shadow: 0 20px 70px rgba(34, 39, 33, .13);
+}
+
+* { box-sizing: border-box; }
+html { min-width: 360px; scroll-behavior: smooth; scroll-padding-top: 85px; }
+body { margin: 0; min-width: 360px; }
+button, input, textarea, select { font: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; opacity: .52; }
+a { color: inherit; }
+img { display: block; max-width: 100%; }
+::selection { color: #fff; background: #526b59; }
+
+body:has([dir='rtl']) { font-family: Arial, 'Noto Sans Arabic', sans-serif; }
+body:has([dir='rtl']) h1,
+body:has([dir='rtl']) h2,
+body:has([dir='rtl']) h3 { font-family: 'Tajawal', sans-serif; }
+
+.spin { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes reveal { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+
+:focus-visible { outline: 2px solid #6b8974; outline-offset: 3px; }
