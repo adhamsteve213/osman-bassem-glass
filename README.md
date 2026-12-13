@@ -74,7 +74,37 @@ Keep the API keys and HMAC secret in the server environment. The configured card
 
 Email/password registration, email/password login, and Google OAuth all use Supabase Auth. The storefront exchanges a verified Supabase session for the application's own secure session cookie. Express validates the access token with Supabase and links or creates the application profile by verified email.
 
-In the Supabase dashboard, enable Google under **Authentication → Sign In / Providers** and configure the Google OAuth client ID and secret there. Add `https://xbtwodlqpmyhjenqmtlk.supabase.co/auth/v1/callback` to the authorized redirect URIs in Google Cloud. In Supabase's URL configuration, allow `http://localhost:5173/auth/callback` for local development and the equivalent public HTTPS URL for production. The project URL and publishable key are configured in `.env.example`. The `SUPABASE_SERVICE_ROLE_KEY` is used only by the server to provision administrators and must never be exposed to the client or committed.
+Create a **Web application** OAuth client in Google Cloud. Add your site origins (for example, `http://localhost:5173` and the production origin) as **Authorized JavaScript origins**. Add the Supabase callback URL, `https://xbtwodlqpmyhjenqmtlk.supabase.co/auth/v1/callback`, as an **Authorized redirect URI**. In the Supabase dashboard, enable Google under **Authentication → Sign In / Providers** and enter that OAuth client's ID and secret there.
+
+In Supabase **Authentication → URL Configuration**, set the Site URL to the production app URL and allow the app callback URL (`http://localhost:5173/auth/callback` locally and the equivalent public HTTPS URL in production). The app requests the current origin's `/auth/callback`, so add every origin/port used for local testing. Google client credentials belong in the Supabase dashboard, not `.env`; the app only needs the Supabase URL and publishable key from `.env.example`. The `SUPABASE_SERVICE_ROLE_KEY` is server-only and is used to provision administrators.
+
+If Google returns an OAuth error, check that the Google redirect URI is exactly the Supabase callback URI above. If Supabase falls back to the Site URL instead of returning to the app, add the app's exact `/auth/callback` URL to Supabase's redirect allow list.
+
+### Email confirmation
+
+The app's `/auth/callback` route verifies Supabase email token hashes and then creates the Express session. In **Authentication → URL Configuration**, set the Site URL and allow the exact callback URLs used by the app, including the production HTTPS URL and `http://localhost:5173/auth/callback` for local development.
+
+In **Authentication → Email Templates → Confirm signup**, use a link that sends the token hash to the app (the app calls `verifyOtp` on that route):
+
+```html
+<h2>Confirm your email</h2>
+<p>Follow this link to verify your email address and finish creating your account.</p>
+<p><a href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}&amp;type=email">Confirm email address</a></p>
+```
+
+The registration screen can resend the confirmation email. Supabase sends confirmation emails only when **Confirm email** is enabled. For reliable delivery beyond Supabase's limited built-in mailer, configure a custom SMTP provider in the Supabase Auth settings; SMTP credentials belong in the Supabase dashboard, not the client `.env`.
+
+### Password reset
+
+The login form's **Forgot password?** link sends a reset email to the entered address. In **Authentication → Email Templates → Reset Password**, use a token-hash link so recovery works in a different browser or device:
+
+```html
+<h2>Reset your password</h2>
+<p>Follow this link to choose a new password for your account.</p>
+<p><a href="{{ .RedirectTo }}&amp;token_hash={{ .TokenHash }}&amp;type=recovery">Reset password</a></p>
+```
+
+The app sends users to `/auth/callback?flow=recovery`; allow that callback URL in Supabase's redirect allow list alongside the signup callback. The callback verifies the recovery token, displays the new-password form, and updates the password through Supabase Auth.
 
 ### Paymob
 

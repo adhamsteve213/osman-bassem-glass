@@ -247,8 +247,11 @@
 .google-mark { font-family: Arial, sans-serif; font-size: 16px; font-weight: 700; color: #4285f4; }
 .auth-switch { margin-top: 18px; color: #85877e; font-size: 9px; text-align: center; }
 .auth-switch button { padding: 0; margin-inline-start: 6px; color: #435f4d; background: transparent; border: 0; font-size: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.auth-forgot { align-self: flex-end; padding: 0; color: #435f4d; background: transparent; border: 0; font-size: 9px; text-decoration: underline; text-underline-offset: 3px; }
 .form-error { margin: 12px 0; padding: 9px 11px; color: #99534b; background: #f8eeeb; font-size: 9px; line-height: 1.6; }
 .form-success { margin: 12px 0; padding: 9px 11px; color: #466b55; background: #edf4ee; font-size: 9px; line-height: 1.6; }
+.auth-resend { display: block; padding: 0; margin-top: 6px; color: inherit; background: transparent; border: 0; font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.auth-resend:disabled { opacity: .65; cursor: wait; }
 .toast-message { position: fixed; z-index: 150; bottom: 27px; inset-inline-start: 50%; max-width: min(90vw, 460px); padding: 12px 18px; color: #fff; background: #3b4e40; box-shadow: var(--shadow); font-size: 10px; text-align: center; transform: translateX(-50%); animation: reveal .2s both; }
 .order-success { position: fixed; z-index: 120; top: 24px; inset-inline-start: 50%; width: min(450px, calc(100vw - 32px)); display: flex; align-items: center; gap: 12px; padding: 15px; color: #33443a; background: #f6f7f2; border: 1px solid #dbe1d8; box-shadow: var(--shadow); transform: translateX(-50%); }
 .order-success > span { width: 33px; height: 33px; display: grid; place-items: center; color: #fff; background: #526c59; border-radius: 50%; }

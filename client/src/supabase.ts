@@ -13,7 +13,7 @@ export function getSupabaseClient(): SupabaseClient | null {
         flowType: 'pkce',
         autoRefreshToken: true,
         persistSession: true,
-        detectSessionInUrl: true,
+        detectSessionInUrl: false,
       },
     })
   }

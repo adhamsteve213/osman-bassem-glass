@@ -13,7 +13,7 @@ import { getSupabaseClient } from './supabase'
 import './App.css'
 
 type Language = 'en' | 'ar'
-type AuthView = 'login' | 'register'
+type AuthView = 'login' | 'register' | 'forgot' | 'reset'
 type AuthDestination = 'orders' | 'wishlist' | null
 interface CartEntry { product: Product; quantity: number }
 
@@ -64,6 +64,19 @@ const copy = {
     signout: 'Sign out',
     login: 'Welcome back',
     register: 'Create an account',
+    forgotPassword: 'Forgot password?',
+    resetPassword: 'Reset your password',
+    newPassword: 'New password',
+    confirmNewPassword: 'Confirm new password',
+    sendResetLink: 'Send reset link',
+    updatePassword: 'Update password',
+    forgotPasswordIntro: 'Enter your email and we’ll send you a password reset link.',
+    resetPasswordIntro: 'Choose a new password for your account.',
+    resetLinkRequested: 'If an account exists for this email, a reset link has been sent.',
+    passwordUpdated: 'Your password has been updated. Sign in with your new password.',
+    passwordMismatch: 'The passwords do not match.',
+    invalidResetLink: 'This password reset link is invalid or expired. Request a new one.',
+    backToLogin: 'Back to sign in',
     email: 'Email address',
     loginIdentifier: 'Email address',
     password: 'Password',
@@ -74,6 +87,9 @@ const copy = {
     newCustomer: 'New here?',
     existingCustomer: 'Already have an account?',
     verifyEmail: 'Check your email to confirm your account before signing in.',
+    resendConfirmation: 'Resend confirmation email',
+    sendingConfirmation: 'Sending confirmation email…',
+    confirmationRequested: 'If this address still needs confirmation, an email has been requested.',
     checkoutTitle: 'Delivery details',
     governorate: 'Governorate',
     cairo: 'Cairo',
@@ -147,6 +163,19 @@ const copy = {
     signout: 'تسجيل الخروج',
     login: 'مرحباً بعودتك',
     register: 'إنشاء حساب جديد',
+    forgotPassword: 'هل نسيت كلمة المرور؟',
+    resetPassword: 'إعادة تعيين كلمة المرور',
+    newPassword: 'كلمة المرور الجديدة',
+    confirmNewPassword: 'تأكيد كلمة المرور الجديدة',
+    sendResetLink: 'إرسال رابط إعادة التعيين',
+    updatePassword: 'تحديث كلمة المرور',
+    forgotPasswordIntro: 'أدخل بريدك الإلكتروني لنرسل إليك رابط إعادة تعيين كلمة المرور.',
+    resetPasswordIntro: 'اختر كلمة مرور جديدة لحسابك.',
+    resetLinkRequested: 'إذا كان هناك حساب بهذا البريد، فقد أرسلنا رابط إعادة التعيين.',
+    passwordUpdated: 'تم تحديث كلمة المرور. سجّل الدخول باستخدام كلمة المرور الجديدة.',
+    passwordMismatch: 'كلمتا المرور غير متطابقتين.',
+    invalidResetLink: 'رابط إعادة التعيين غير صالح أو انتهت صلاحيته. اطلب رابطاً جديداً.',
+    backToLogin: 'العودة إلى تسجيل الدخول',
     email: 'البريد الإلكتروني',
     loginIdentifier: 'البريد الإلكتروني',
     password: 'كلمة المرور',
@@ -157,6 +186,9 @@ const copy = {
     newCustomer: 'عميل جديد؟',
     existingCustomer: 'لديك حساب بالفعل؟',
     verifyEmail: 'تحقق من بريدك الإلكتروني لتأكيد حسابك قبل تسجيل الدخول.',
+    resendConfirmation: 'إعادة إرسال رسالة التأكيد',
+    sendingConfirmation: 'جارٍ إرسال رسالة التأكيد…',
+    confirmationRequested: 'إذا كان هذا البريد يحتاج إلى تأكيد، فقد طُلب إرسال رسالة جديدة.',
     checkoutTitle: 'تفاصيل التوصيل',
     governorate: 'المحافظة',
     cairo: 'القاهرة',
@@ -258,14 +290,60 @@ function App() {
         const callbackUrl = new URL(window.location.href)
         if (callbackUrl.pathname === '/auth/callback') {
           const hashParams = new URLSearchParams(callbackUrl.hash.slice(1))
-          const providerError = callbackUrl.searchParams.get('error_description') || hashParams.get('error_description')
-          if (providerError) throw new Error(`Google sign-in failed: ${providerError}`)
+          const errorCode = callbackUrl.searchParams.get('error_code') ||
+            callbackUrl.searchParams.get('error') ||
+            hashParams.get('error_code') ||
+            hashParams.get('error')
+          const errorDescription = callbackUrl.searchParams.get('error_description') ||
+            hashParams.get('error_description')
+          if (errorCode || errorDescription) {
+            const callbackType = callbackUrl.searchParams.get('type')
+            const isPasswordReset = callbackUrl.searchParams.get('flow') === 'recovery' ||
+              callbackType === 'recovery'
+            const isEmailConfirmation = callbackUrl.searchParams.has('token_hash') || callbackType === 'email'
+            const reason = errorDescription || errorCode
+            const hint = /redirect/i.test(`${errorCode || ''} ${errorDescription || ''}`)
+              ? ' Check the Supabase redirect allow list and OAuth callback URLs.'
+              : ''
+            const action = isPasswordReset ? 'Password reset' : isEmailConfirmation ? 'Email confirmation' : 'Google sign-in'
+            throw new Error(`${action} failed: ${reason}${hint}`)
+          }
         }
 
         const supabase = getSupabaseClient()
+        const isAuthCallback = callbackUrl.pathname === '/auth/callback'
+        const callbackType = callbackUrl.searchParams.get('type')
+        const tokenHash = isAuthCallback ? callbackUrl.searchParams.get('token_hash') : null
+        const callbackCode = isAuthCallback ? callbackUrl.searchParams.get('code') : null
+        const isPasswordReset = isAuthCallback && (
+          callbackUrl.searchParams.get('flow') === 'recovery' || callbackType === 'recovery'
+        )
+        let recoveryCallbackVerified = false
         if (supabase) {
+          if (tokenHash) {
+            if (callbackType !== 'email' && callbackType !== 'recovery') {
+              throw new Error('This email link is invalid.')
+            }
+            const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: callbackType })
+            if (error) {
+              const action = callbackType === 'recovery' ? 'Password reset' : 'Email confirmation'
+              throw new Error(`${action} failed: ${error.message}`)
+            }
+            recoveryCallbackVerified = callbackType === 'recovery'
+          } else if (callbackCode) {
+            const { data, error } = await supabase.auth.exchangeCodeForSession(callbackCode)
+            if (error) throw new Error(`Authentication callback failed: ${error.message}`)
+            recoveryCallbackVerified = isPasswordReset && Boolean(data.session)
+          }
           const { data, error } = await supabase.auth.getSession()
           if (error) throw error
+          if (isPasswordReset) {
+            if (!data.session || !recoveryCallbackVerified) throw new Error(copy.en.invalidResetLink)
+            if (!active) return
+            setAuthView('reset')
+            window.history.replaceState({}, '', '/')
+            return
+          }
           if (data.session) {
             const signedIn = await exchangeSupabaseSession(data.session.access_token)
             if (!active) return
@@ -601,23 +679,56 @@ function AuthModal({ view, setView, language, onSuccess }: {
 }) {
   const t = copy[language]
   const isArabic = language === 'ar'
+  const isRegister = view === 'register'
+  const isLogin = view === 'login'
+  const isForgot = view === 'forgot'
+  const isReset = view === 'reset'
+  const title = isRegister ? t.register : isForgot ? t.forgotPassword : isReset ? t.resetPassword : t.login
+  const intro = isForgot ? t.forgotPasswordIntro : isReset ? t.resetPasswordIntro : (isArabic ? 'احفظ منتجاتك المفضلة وتابع طلباتك.' : 'Save your favourites and keep an eye on your orders.')
+  const submitLabel = isForgot ? t.sendResetLink : isReset ? t.updatePassword : t.continue
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const [email, setEmail] = useState('')
+  function changeView(nextView: AuthView) {
+    setError('')
+    setNotice('')
+    setView(nextView)
+  }
   async function startGoogleSignIn() {
     setBusy(true)
     setError('')
     try {
       const supabase = getSupabaseClient()
       if (!supabase) throw new Error('Supabase Google sign-in is not configured.')
-      const { error } = await supabase.auth.signInWithOAuth({
+      const { data, error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: { redirectTo: `${window.location.origin}/auth/callback` },
       })
       if (error) throw error
+      if (!data.url) throw new Error('Supabase did not return a Google sign-in URL.')
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Could not start Google sign-in.')
+      setBusy(false)
+    }
+  }
+  async function resendConfirmation() {
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      const supabase = getSupabaseClient()
+      if (!supabase) throw new Error('Supabase authentication is not configured.')
+      const { error } = await supabase.auth.resend({
+        type: 'signup',
+        email: email.trim(),
+        options: { emailRedirectTo: `${window.location.origin}/auth/callback` },
+      })
+      if (error) throw error
+      setNotice(t.confirmationRequested)
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Could not resend the confirmation email.')
+    } finally {
       setBusy(false)
     }
   }
@@ -631,7 +742,25 @@ function AuthModal({ view, setView, language, onSuccess }: {
       const supabase = getSupabaseClient()
       if (!supabase) throw new Error('Supabase authentication is not configured.')
       const password = String(form.get('password'))
-      if (view === 'register') {
+      if (isForgot) {
+        const { error } = await supabase.auth.resetPasswordForEmail(String(form.get('email')).trim(), {
+          redirectTo: `${window.location.origin}/auth/callback?flow=recovery`,
+        })
+        if (error) throw error
+        setNotice(t.resetLinkRequested)
+        return
+      }
+      if (isReset) {
+        if (password !== String(form.get('confirmPassword'))) throw new Error(t.passwordMismatch)
+        const { error } = await supabase.auth.updateUser({ password })
+        if (error) throw error
+        const { error: signOutError } = await supabase.auth.signOut({ scope: 'local' })
+        if (signOutError) console.error('Could not clear the password recovery session after the password was updated.', signOutError)
+        setView('login')
+        setNotice(t.passwordUpdated)
+        return
+      }
+      if (isRegister) {
         const { data, error } = await supabase.auth.signUp({
           email: String(form.get('email')).trim(),
           password,
@@ -661,19 +790,20 @@ function AuthModal({ view, setView, language, onSuccess }: {
     <button className="auth-close" onClick={() => setView(null)} aria-label={isArabic ? 'إغلاق' : 'Close'}><X size={19} /></button>
     <a className="wordmark auth-wordmark" href="/"><img className="brand-mark-image" src={brandMark} alt="" /><span className="brand-name">BASSEM <b>GLASS</b><small>EGYPT</small></span></a>
     <div className="eyebrow">{isArabic ? 'مكانك الذي تنتمي إليه' : 'A PLACE TO CALL YOURS'}</div>
-    <h2 id="auth-title">{view === 'register' ? t.register : t.login}</h2>
-    <p className="auth-intro">{isArabic ? 'احفظ منتجاتك المفضلة وتابع طلباتك.' : 'Save your favourites and keep an eye on your orders.'}</p>
+    <h2 id="auth-title">{title}</h2>
+    <p className="auth-intro">{intro}</p>
     {error && <div className="form-error">{error}</div>}
-    {notice && <div className="form-success">{notice}</div>}
+    {notice && <div className="form-success">{notice}{isRegister && <button type="button" className="auth-resend" onClick={() => void resendConfirmation()} disabled={busy}>{busy ? t.sendingConfirmation : t.resendConfirmation}</button>}</div>}
     <form className="auth-form" onSubmit={(event) => void submit(event)}>
-      {view === 'register' && <><label>{t.name}<input name="name" required minLength={2} maxLength={160} autoComplete="name" /></label><label>{t.phone}<input name="phone" type="tel" minLength={7} maxLength={32} autoComplete="tel" /></label></>}
-      {view === 'register'
-        ? <label>{t.email}<input name="email" type="email" required autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} /></label>
-        : <label>{t.loginIdentifier}<input name="identifier" type="email" required autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} /></label>}
-      <label>{t.password}<input name="password" type="password" required minLength={view === 'register' ? 12 : 1} maxLength={128} autoComplete={view === 'register' ? 'new-password' : 'current-password'} /></label>
-      <button className="button button-dark auth-submit" disabled={busy}>{busy && <LoaderCircle className="spin" size={16} />}{t.continue}<ArrowRight size={16} /></button>
+      {isRegister && <><label>{t.name}<input name="name" required minLength={2} maxLength={160} autoComplete="name" /></label><label>{t.phone}<input name="phone" type="tel" minLength={7} maxLength={32} autoComplete="tel" /></label></>}
+      {!isReset && <label>{isLogin ? t.loginIdentifier : t.email}<input name={isLogin ? 'identifier' : 'email'} type="email" required autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} /></label>}
+      {(isLogin || isRegister) && <label>{t.password}<input name="password" type="password" required minLength={isRegister ? 12 : 1} maxLength={128} autoComplete={isRegister ? 'new-password' : 'current-password'} /></label>}
+      {isReset && <><label>{t.newPassword}<input name="password" type="password" required minLength={12} maxLength={128} autoComplete="new-password" /></label><label>{t.confirmNewPassword}<input name="confirmPassword" type="password" required minLength={12} maxLength={128} autoComplete="new-password" /></label></>}
+      {isLogin && <button type="button" className="auth-forgot" onClick={() => changeView('forgot')}>{t.forgotPassword}</button>}
+      <button className="button button-dark auth-submit" disabled={busy}>{busy && <LoaderCircle className="spin" size={16} />}{submitLabel}<ArrowRight size={16} /></button>
     </form>
-    <div className="auth-divider"><span>{isArabic ? 'أو' : 'OR'}</span></div><button type="button" className="google-button" onClick={() => void startGoogleSignIn()} disabled={busy}>{busy && <LoaderCircle className="spin" size={16} />}<GoogleMark />{t.google}</button><p className="auth-switch">{view === 'login' ? t.newCustomer : t.existingCustomer}<button onClick={() => { setError(''); setNotice(''); setView(view === 'login' ? 'register' : 'login') }}>{view === 'login' ? t.register : t.login}</button></p>
+    {(isLogin || isRegister) && <><div className="auth-divider"><span>{isArabic ? 'أو' : 'OR'}</span></div><button type="button" className="google-button" onClick={() => void startGoogleSignIn()} disabled={busy}>{busy && <LoaderCircle className="spin" size={16} />}<GoogleMark />{t.google}</button><p className="auth-switch">{isLogin ? t.newCustomer : t.existingCustomer}<button onClick={() => changeView(isLogin ? 'register' : 'login')}>{isLogin ? t.register : t.login}</button></p></>}
+    {isForgot && <p className="auth-switch"><button onClick={() => changeView('login')}>{t.backToLogin}</button></p>}
   </section></div>
 }
 
