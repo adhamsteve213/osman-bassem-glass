@@ -532,7 +532,7 @@ function Administrators({ admins, draft, setDraft, availablePermissions, editing
         <div className="form-actions"><button className="button button-primary"><Plus size={15} />{t('Create administrator')}</button></div>
       </form>
     </div>}
-    <div className="admin-card"><div className="card-heading"><div><h2>{t('Administrator access')}</h2><p>{t('Every permission is enforced by the API, not only this dashboard.')}</p></div></div>
+    <div className="admin-card"><div className="card-heading"><div><h2>{t('Administrator access')}</h2><p>{t('Every permission is enforced by Supabase data policies, not only this dashboard.')}</p></div></div>
       <div className="admin-list">{admins.map((admin) => <article className="admin-record" key={admin.id}>
         <div className="admin-record-heading"><span className="avatar">{admin.name.slice(0, 1).toUpperCase()}</span><span><strong>{admin.name}{admin.isPrimarySuperAdmin && <span className="protected-label">{t('PROTECTED')}</span>}</strong><small dir="ltr">{admin.email}</small><small>{t(admin.role === 'SUPER_ADMIN' ? 'Super admin' : 'Administrator')}</small></span><span className={`status-pill ${admin.isActive ? 'status-live' : 'status-off'}`}>{t(admin.isActive ? 'Active' : 'Disabled')}</span>
           {!admin.isPrimarySuperAdmin && can('ADMINS_UPDATE') && <button className="icon-button" onClick={() => setEditing(editing?.id === admin.id ? null : admin)} aria-label={t('Edit admin permissions')}><Pencil size={15} /></button>}

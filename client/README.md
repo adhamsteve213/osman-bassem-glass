@@ -1,5 +1,5 @@
 # Bassem Glass storefront
 
-This directory contains the React/Vite storefront and admin interface. For setup, environment variables, database migrations, deployment, and integration configuration, see the [project README](../README.md).
+This directory contains the React/Vite storefront and admin interface. It connects directly to Supabase Auth, Postgres, and Storage. For project setup, SQL migrations, Edge Functions, and Paymob configuration, see the [project README](../README.md).
 
-Run `npm run dev -w client` from the repository root for the Vite development server. The root `npm run dev` command starts both the client and Express API.
+Run `npm run dev` from the repository root to start the Vite development server. No Express API is required.

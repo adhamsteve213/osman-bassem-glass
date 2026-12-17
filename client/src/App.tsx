@@ -7,7 +7,7 @@ import {
 } from 'lucide-react'
 import AdminDashboard from './AdminDashboard'
 import brandMark from './assets/Logo-mark.png'
-import { api, money } from './api'
+import { api, currentUser, money } from './api'
 import type { AboutSection, Category, ContactInfo, Product, SocialLink, StoreOrder, StoreSettings, User } from './api'
 import { getSupabaseClient } from './supabase'
 import './App.css'
@@ -17,25 +17,10 @@ type AuthView = 'login' | 'register' | 'forgot' | 'reset'
 type AuthDestination = 'orders' | 'wishlist' | null
 interface CartEntry { product: Product; quantity: number }
 
-async function exchangeSupabaseSession(accessToken: string): Promise<User> {
-  const supabase = getSupabaseClient()
-  try {
-    const result = await api<{ user: User }>('/auth/supabase', {
-      method: 'POST',
-      body: JSON.stringify({ accessToken }),
-    })
-    if (supabase) {
-      const { error } = await supabase.auth.signOut({ scope: 'local' })
-      if (error) console.error('Could not clear the temporary Supabase session after sign-in.', error)
-    }
-    return result.user
-  } catch (error) {
-    if (supabase) {
-      const { error: clearError } = await supabase.auth.signOut({ scope: 'local' })
-      if (clearError) console.error('Could not clear the temporary Supabase session after failed sign-in.', clearError)
-    }
-    throw error
-  }
+async function exchangeSupabaseSession(): Promise<User> {
+  const user = await currentUser()
+  if (!user) throw new Error('Your Supabase profile is not available. Please try signing in again.')
+  return user
 }
 
 const copy = {
@@ -345,7 +330,7 @@ function App() {
             return
           }
           if (data.session) {
-            const signedIn = await exchangeSupabaseSession(data.session.access_token)
+            const signedIn = await exchangeSupabaseSession()
             if (!active) return
             setUser(signedIn)
             if (callbackUrl.pathname === '/auth/callback') window.history.replaceState({}, '', '/')
@@ -353,8 +338,8 @@ function App() {
           }
         }
 
-        const result = await api<{ user: User }>('/auth/me').catch(() => null)
-        if (active && result) setUser(result.user)
+        const signedIn = await currentUser()
+        if (active && signedIn) setUser(signedIn)
       } catch (reason) {
         if (!active) return
         if (window.location.pathname === '/auth/callback') window.history.replaceState({}, '', '/')
@@ -773,7 +758,7 @@ function AuthModal({ view, setView, language, onSuccess }: {
           },
         })
         if (error) throw error
-        if (data.session) onSuccess(await exchangeSupabaseSession(data.session.access_token))
+        if (data.session) onSuccess(await exchangeSupabaseSession())
         else setNotice(t.verifyEmail)
       } else {
         const { data, error } = await supabase.auth.signInWithPassword({
@@ -782,7 +767,7 @@ function AuthModal({ view, setView, language, onSuccess }: {
         })
         if (error) throw error
         if (!data.session) throw new Error(t.verifyEmail)
-        onSuccess(await exchangeSupabaseSession(data.session.access_token))
+        onSuccess(await exchangeSupabaseSession())
       }
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not complete sign-in.') } finally { setBusy(false) }
   }

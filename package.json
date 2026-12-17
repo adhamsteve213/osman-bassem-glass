@@ -2,30 +2,16 @@
   "name": "bassem-glass-store",
   "version": "1.0.0",
   "private": true,
-  "workspaces": [
-    "client",
-    "server"
-  ],
+  "workspaces": ["client"],
   "scripts": {
-    "dev": "concurrently -k -n api,web -c blue,green \"npm run dev -w server\" \"npm run dev -w client\"",
-    "build": "npm run build -w server && npm run build -w client",
-    "lint": "npm run lint -w server && npm run lint -w client",
-    "db:generate": "npm run db:generate -w server",
-    "db:migrate": "npm run db:migrate -w server",
-    "db:deploy": "npm run db:deploy -w server",
-    "db:migrate-sqlite": "npm run db:migrate-sqlite -w server --",
-    "db:seed": "npm run db:seed -w server",
-    "db:setup": "npm run db:generate && npm run db:deploy && npm run db:seed",
-    "test": "npm run test -w server"
-  },
-  "devDependencies": {
-    "concurrently": "^9.2.1"
-  },
-  "overrides": {
-    "prisma": {
-      "@prisma/config": {
-        "effect": "3.22.1"
-      }
-    }
+    "dev": "npm run dev --workspace client",
+    "build": "npm run build --workspace client",
+    "lint": "npm run lint --workspace client",
+    "supabase:db:push": "supabase db push",
+    "supabase:media:migrate": "node scripts/migrate-local-uploads-to-supabase.mjs",
+    "supabase:functions:deploy:create-order": "supabase functions deploy create-order",
+    "supabase:functions:deploy:create-payment": "supabase functions deploy create-payment",
+    "supabase:functions:deploy:create-admin": "supabase functions deploy create-admin",
+    "supabase:functions:deploy:paymob-webhook": "supabase functions deploy paymob-webhook"
   }
 }

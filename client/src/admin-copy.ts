@@ -188,7 +188,7 @@ const arabic: Record<string, string> = {
   'At least 12 characters. Share securely.': '١٢ حرفاً على الأقل. شاركها بطريقة آمنة.',
   'Create administrator': 'إنشاء حساب مسؤول',
   'Administrator access': 'صلاحيات المسؤولين',
-  'Every permission is enforced by the API, not only this dashboard.': 'تُطبّق الصلاحيات في الخادم وليس في لوحة التحكم فقط.',
+  'Every permission is enforced by Supabase data policies, not only this dashboard.': 'تُطبّق الصلاحيات عبر سياسات بيانات Supabase وليس في لوحة التحكم فقط.',
   'PROTECTED': 'محمي',
   'Active': 'مفعّل',
   'Administrator account enabled': 'حساب المسؤول مفعّل',
@@ -215,8 +215,6 @@ const arabic: Record<string, string> = {
   'Request validation failed.': 'تعذر التحقق من البيانات المدخلة.',
   'An unexpected server error occurred.': 'حدث خطأ غير متوقع في الخادم.',
   'Cloudinary did not return an image URL.': 'لم يُرجع Cloudinary رابطاً للصورة.',
-  'Image upload to Cloudinary failed. Check the server credentials and try again.': 'تعذر رفع الصورة إلى Cloudinary. تحقق من بيانات الخادم وحاول مجدداً.',
-  'Set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET together.': 'يرجى إعداد متغيرات Cloudinary الثلاثة معاً في الخادم.',
 }
 
 const statusArabic: Record<string, string> = {

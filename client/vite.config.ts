@@ -12,11 +12,5 @@ export default defineConfig(({ mode }) => {
       'import.meta.env.VITE_SUPABASE_URL': JSON.stringify(env.SUPABASE_URL || ''),
       'import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY': JSON.stringify(env.SUPABASE_PUBLISHABLE_KEY || ''),
     },
-    server: {
-      proxy: {
-        '/api': 'http://localhost:4000',
-        '/uploads': 'http://localhost:4000',
-      },
-    },
   }
 })
